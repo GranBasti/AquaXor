@@ -102,7 +102,9 @@ data class Muestra(
     val cantidadIndividuos: Int,
     val observaciones: String = "",
     val estado: EstadoRevision = EstadoRevision.PENDIENTE,
-    val sincronizada: Boolean = false
+    val sincronizada: Boolean = false,
+    /** Id de la muestra en el microservicio (null mientras no se haya enviado). */
+    val remoteId: Long? = null
 )
 
 @Entity(

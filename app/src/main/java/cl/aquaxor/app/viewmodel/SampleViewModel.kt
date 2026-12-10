@@ -7,7 +7,7 @@ import cl.aquaxor.app.data.MessageBus
 import cl.aquaxor.app.data.SessionManager
 import cl.aquaxor.app.data.network.ConnectivityObserver
 import cl.aquaxor.app.data.network.ResultadoSync
-import cl.aquaxor.app.data.network.SincronizadorInsForge
+import cl.aquaxor.app.data.network.Sincronizador
 import cl.aquaxor.app.data.repository.AquaRepository
 import cl.aquaxor.app.data.storage.FileStorage
 import cl.aquaxor.app.model.Adjunto
@@ -77,7 +77,7 @@ class SampleViewModel(
     private val session: SessionManager,
     connectivity: ConnectivityObserver,
     private val messages: MessageBus,
-    private val sincronizador: SincronizadorInsForge
+    private val sincronizador: Sincronizador
 ) : ViewModel() {
 
     private val compartir = SharingStarted.WhileSubscribed(5_000)
@@ -262,7 +262,8 @@ class SampleViewModel(
                 cantidadIndividuos = b.cantidad,
                 observaciones = b.observaciones.trim(),
                 estado = original?.estado ?: EstadoRevision.PENDIENTE,
-                sincronizada = false
+                sincronizada = false,
+                remoteId = original?.remoteId
             )
             val nuevos = b.adjuntos.filter { it.nuevo }.map {
                 Adjunto(muestraId = 0, tipo = it.tipo, ruta = it.ruta, nombre = it.nombre, creadoEn = System.currentTimeMillis())
@@ -397,13 +398,27 @@ class SampleViewModel(
             _sincronizando.value = false
             messages.enviar(
                 when (resultado) {
-                    ResultadoSync.NoConfigurado -> "InsForge no está configurado (revisa INSFORGE_URL e INSFORGE_KEY)"
+                    ResultadoSync.NoConfigurado -> "Sin backend configurado (revisa AQUAXOR_API_URL en gradle.properties)"
                     ResultadoSync.SinPendientes -> "No hay muestras pendientes de sincronizar"
                     is ResultadoSync.Exito -> "${resultado.cantidad} muestra(s) enviadas a InsForge"
+                    is ResultadoSync.Completo -> textoSincronizacion(resultado)
                     is ResultadoSync.Error -> resultado.mensaje
                 }
             )
         }
+    }
+
+    private fun explicarCodigo(codigo: Int?): String = when (codigo) {
+        403 -> "HTTP 403: tu rol no permite modificarla (un operador solo edita las suyas; el analista no edita)"
+        404 -> "HTTP 404: ya no existe en el servidor"
+        400 -> "HTTP 400: el servidor rechazó los datos"
+        null -> "sin detalle"
+        else -> "HTTP $codigo"
+    }
+
+    private fun textoSincronizacion(r: ResultadoSync.Completo): String = buildString {
+        append("Enviadas/actualizadas: ${r.enviadas} · Recibidas: ${r.recibidas}")
+        if (r.fallidas > 0) append(" · ${r.fallidas} con error (${explicarCodigo(r.codigoError)})")
     }
 
     /** Exporta el historial filtrado a un CSV en la ubicación elegida con el selector de documentos. */

@@ -4,7 +4,11 @@ import android.content.Context
 import cl.aquaxor.app.data.MessageBus
 import cl.aquaxor.app.data.SessionManager
 import cl.aquaxor.app.data.local.AquaDatabase
+import cl.aquaxor.app.data.network.AuthRemoto
 import cl.aquaxor.app.data.network.ConnectivityObserver
+import cl.aquaxor.app.data.network.MarcaSincronizacion
+import cl.aquaxor.app.data.network.Sincronizador
+import cl.aquaxor.app.data.network.SincronizadorServidor
 import cl.aquaxor.app.data.network.RetrofitProvider
 import cl.aquaxor.app.data.network.SincronizadorInsForge
 import cl.aquaxor.app.data.network.WeatherRepository
@@ -28,10 +32,25 @@ class AppContainer(context: Context) {
     /** Clima: Retrofit + Open-Meteo. */
     val weather = WeatherRepository(RetrofitProvider.weather())
 
-    /** Backend InsForge: si no hay URL/clave en gradle.properties, queda en null (modo solo local). */
-    val sincronizador = SincronizadorInsForge(
+    /** Microservicios propios (API Gateway). Si AQUAXOR_API_URL está vacío, la app trabaja solo en local. */
+    private val aquaApi = BuildConfig.AQUAXOR_API_URL.takeIf { it.isNotBlank() }
+        ?.let { RetrofitProvider.aqua(it) { session.token } }
+    val authRemoto = AuthRemoto(aquaApi)
+
+    private val prefs = context.applicationContext.getSharedPreferences("aquaxor_sync", Context.MODE_PRIVATE)
+    private val marcaSync = object : MarcaSincronizacion {
+        override fun leer() = prefs.getLong("ultima_marca", 0L)
+        override fun guardar(valor: Long) { prefs.edit().putLong("ultima_marca", valor).apply() }
+    }
+
+    /** Backend InsForge (opcional, alternativo): si no hay URL/clave en gradle.properties, queda en null. */
+    private val sincronizadorInsForge = SincronizadorInsForge(
         api = if (BuildConfig.INSFORGE_URL.isNotBlank() && BuildConfig.INSFORGE_KEY.isNotBlank())
             RetrofitProvider.insForge(BuildConfig.INSFORGE_URL, BuildConfig.INSFORGE_KEY) else null,
         store = repository
     )
+
+    /** Prioridad: microservicios propios; si no están configurados, InsForge. */
+    val sincronizador: Sincronizador =
+        if (aquaApi != null) SincronizadorServidor(aquaApi, repository, marcaSync) else sincronizadorInsForge
 }

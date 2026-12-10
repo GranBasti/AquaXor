@@ -179,3 +179,25 @@ La app envía `POST /api/database/records/muestras` con un arreglo JSON y cabece
 - **Autenticación local:** las contraseñas se guardan como hash SHA-256 con sal fija, adecuado para un MVP académico.
 - **Fotos:** se copian al almacenamiento privado de la app (`filesDir/adjuntos`).
 - **Fuera de alcance:** conteo automático por imágenes y sincronización bidireccional.
+
+
+## Versión con microservicios (backend + integración)
+
+La carpeta `backend/` contiene los microservicios (Node.js + SQLite): **auth**, **catálogo**, **muestras** y un **API Gateway**.
+Ver `backend/README.md` para endpoints, ejecución (`npm install && npm start`) y pruebas (`npm test`, 37 pruebas).
+
+**Integración de la app (Retrofit):**
+- **Login**: `POST /api/auth/login` → JWT. Si el servidor no responde, la app entra con el usuario guardado en Room (modo sin conexión).
+- **Envío**: las muestras nuevas se mandan en lote a `POST /api/muestras/sync` (idempotente); el servidor devuelve el id que se guarda en `Muestra.remoteId`.
+- **Actualización**: si una muestra ya existe en el servidor y se edita (o cambia de estado) en el celular, se envía con `PUT /api/muestras/{id}`.
+- **Recepción**: se descargan el catálogo (`GET /api/catalogo`) y las muestras modificadas desde la última sincronización (`GET /api/muestras?modificadasDesde=`). Los cambios locales pendientes nunca se pisan.
+- Se dispara con el botón de sincronizar (historial) o la tarjeta "Sin enviar a la nube" del inicio.
+
+**Configuración** (`gradle.properties`): `AQUAXOR_API_URL`
+- Emulador: `http://10.0.2.2:4000/` (valor por defecto)
+- Celular físico: `http://IP-DE-TU-PC:4000/` (misma red Wi-Fi; permitir el puerto 4000 en el firewall de Windows)
+- Vacío: la app trabaja solo en local (y usa InsForge si está configurado).
+
+La base de datos Room pasó a la versión 2 (columna `remoteId`) con migración automática: no se pierden datos.
+
+**Pruebas nuevas en la app** (`app/src/test`): `SincronizadorServidorTest` (MockWebServer: envío, PUT, recepción, 401/403/500, sin red), `AuthRemotoTest`, `FusionMuestrasTest`, `SessionViewModelTest` (login remoto / sin conexión).

@@ -8,7 +8,7 @@ class AquaViewModelFactory(private val c: AppContainer) : ViewModelProvider.Fact
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when {
         modelClass.isAssignableFrom(SessionViewModel::class.java) ->
-            SessionViewModel(c.repository, c.session, c.connectivity, c.messages) as T
+            SessionViewModel(c.repository, c.session, c.connectivity, c.messages, c.authRemoto) as T
         modelClass.isAssignableFrom(SampleViewModel::class.java) ->
             SampleViewModel(c.repository, c.storage, c.session, c.connectivity, c.messages, c.sincronizador) as T
         modelClass.isAssignableFrom(AdminViewModel::class.java) ->

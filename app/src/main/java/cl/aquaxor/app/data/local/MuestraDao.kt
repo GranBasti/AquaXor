@@ -69,11 +69,24 @@ ORDER BY m.fechaHora DESC
     @Query("UPDATE muestras SET sincronizada = 1 WHERE sincronizada = 0")
     suspend fun marcarSincronizadas(): Int
 
+    @Query("UPDATE muestras SET remoteId = :remoteId WHERE id = :id")
+    suspend fun asignarRemoteId(id: Long, remoteId: Long)
+
+    @Query("UPDATE muestras SET remoteId = NULL WHERE id IN (:ids)")
+    suspend fun olvidarRemoteIds(ids: List<Long>)
+
+    @Query("SELECT * FROM muestras WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun porRemoteId(remoteId: Long): Muestra?
+
     @Query("UPDATE muestras SET sincronizada = 1 WHERE id IN (:ids)")
     suspend fun marcarSincronizadas(ids: List<Long>): Int
 
     @Query(SELECT_RESUMEN + " WHERE m.sincronizada = 0 ORDER BY m.fechaHora")
     suspend fun pendientesDeSincronizar(): List<MuestraResumen>
+
+    /** Para los microservicios: también las que nunca llegaron al servidor (sin remoteId). */
+    @Query(SELECT_RESUMEN + " WHERE m.sincronizada = 0 OR m.remoteId IS NULL ORDER BY m.fechaHora")
+    suspend fun pendientesParaServidor(): List<MuestraResumen>
 
     @Query("SELECT fechaHora AS fechaHora, cantidadIndividuos AS cantidad FROM muestras WHERE fechaHora >= :desde")
     fun puntosDesde(desde: Long): Flow<List<PuntoMuestra>>

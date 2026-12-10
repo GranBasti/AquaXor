@@ -12,6 +12,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CatalogoDao {
+    // Búsquedas por nombre (para incorporar el catálogo del servidor)
+    @Query("SELECT * FROM centros WHERE nombre = :nombre LIMIT 1")
+    suspend fun centroPorNombre(nombre: String): Centro?
+
+    @Query("SELECT * FROM trenes WHERE centroId = :centroId AND nombre = :nombre LIMIT 1")
+    suspend fun trenPorNombre(centroId: Long, nombre: String): Tren?
+
+    @Query("SELECT * FROM lineas WHERE trenId = :trenId AND nombre = :nombre LIMIT 1")
+    suspend fun lineaPorNombre(trenId: Long, nombre: String): Linea?
+
     // Centros
     @Query("SELECT * FROM centros ORDER BY nombre")
     fun centros(): Flow<List<Centro>>

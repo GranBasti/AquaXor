@@ -1,0 +1,19 @@
+{
+  "name": "aquaxor-backend",
+  "version": "1.0.0",
+  "description": "Microservicios de AquaXor: autenticación, catálogo, muestras y API Gateway",
+  "private": true,
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node start-all.js",
+    "copiar-insforge": "node --no-warnings scripts/copiar-insforge.js",
+    "start:auth": "node auth-service/server.js",
+    "start:catalogo": "node catalogo-service/server.js",
+    "start:muestras": "node muestras-service/server.js",
+    "start:gateway": "node gateway/server.js",
+    "test": "node --test --no-warnings test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

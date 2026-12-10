@@ -8,7 +8,14 @@ interface PendientesStore {
     suspend fun marcarSincronizadas(ids: List<Long>): Int
 }
 
+/** Cualquier backend al que la app pueda sincronizar (microservicios o InsForge). */
+interface Sincronizador {
+    suspend fun sincronizar(): ResultadoSync
+}
+
 sealed interface ResultadoSync {
+    /** Sincronización bidireccional: muestras enviadas/actualizadas, recibidas y las que fallaron. */
+    data class Completo(val enviadas: Int, val recibidas: Int, val fallidas: Int = 0, val codigoError: Int? = null) : ResultadoSync
     data object NoConfigurado : ResultadoSync
     data object SinPendientes : ResultadoSync
     data class Exito(val cantidad: Int) : ResultadoSync
@@ -37,8 +44,8 @@ fun MuestraResumen.aRemota() = MuestraRemota(
 class SincronizadorInsForge(
     private val api: InsForgeApi?,
     private val store: PendientesStore
-) {
-    suspend fun sincronizar(): ResultadoSync {
+) : Sincronizador {
+    override suspend fun sincronizar(): ResultadoSync {
         val servicio = api ?: return ResultadoSync.NoConfigurado
         val pendientes = store.pendientesDeSincronizar()
         if (pendientes.isEmpty()) return ResultadoSync.SinPendientes

@@ -31,6 +31,21 @@ object RetrofitProvider {
         return retrofit(url, cliente(bearer(token))).create(InsForgeApi::class.java)
     }
 
+    /** Cliente del API Gateway de AquaXor. El token se lee en cada petición (cambia con cada login). */
+    fun aqua(baseUrl: String, token: () -> String?): AquaApi {
+        val url = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
+        val http = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor(Interceptor { chain ->
+                val t = token()
+                val req = chain.request().newBuilder().apply { if (t != null) header("Authorization", "Bearer $t") }.build()
+                chain.proceed(req)
+            })
+            .build()
+        return retrofit(url, http).create(AquaApi::class.java)
+    }
+
     fun bearer(token: String): Interceptor = Interceptor { chain ->
         chain.proceed(
             chain.request().newBuilder()

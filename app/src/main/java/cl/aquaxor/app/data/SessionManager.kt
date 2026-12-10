@@ -10,11 +10,17 @@ class SessionManager {
     private val _usuario = MutableStateFlow<Usuario?>(null)
     val usuario: StateFlow<Usuario?> = _usuario.asStateFlow()
 
-    fun iniciar(usuario: Usuario) {
+    /** Token JWT del servidor (null si se entró sin conexión). Lo usa el interceptor de Retrofit. */
+    @Volatile
+    var token: String? = null
+
+    fun iniciar(usuario: Usuario, token: String? = null) {
         _usuario.value = usuario
+        this.token = token
     }
 
     fun cerrar() {
         _usuario.value = null
+        token = null
     }
 }

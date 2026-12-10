@@ -1,0 +1,49 @@
+### Archivo para la extensión "REST Client" de VS Code (o IntelliJ HTTP Client).
+@base = http://localhost:4000
+
+### 1. Login (devuelve el token; cópialo en la variable de abajo)
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{ "rut": "222222222", "password": "oper123" }
+
+###
+@token = PEGA_AQUI_EL_TOKEN
+
+### 2. Catálogo (centros → trenes → líneas)
+GET {{base}}/api/catalogo
+Authorization: Bearer {{token}}
+
+### 3. Enviar muestras (crea o actualiza, idempotente)
+POST {{base}}/api/muestras/sync
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+[{ "idLocal": 1, "fechaHora": 1790000000000, "centro": "Centro Bahía Azul", "tren": "Tren A", "linea": "Línea 1",
+   "tramo": "T1 (0-5 m)", "profundidadM": 4, "tallaMm": 44, "cantidadIndividuos": 312, "estado": "PENDIENTE", "observaciones": "demo" }]
+
+### 4. Recibir muestras (todas, o solo las modificadas desde un instante)
+GET {{base}}/api/muestras?modificadasDesde=0
+Authorization: Bearer {{token}}
+
+### 5. Actualizar una muestra
+PUT {{base}}/api/muestras/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fechaHora": 1790000000000, "centro": "Centro Bahía Azul", "tren": "Tren A", "linea": "Línea 1",
+  "tramo": "T1 (0-5 m)", "cantidadIndividuos": 330, "estado": "EN_REVISION", "observaciones": "recontada" }
+
+### 6. Cambiar solo el estado (revisión)
+PATCH {{base}}/api/muestras/1/estado
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "estado": "APROBADA" }
+
+### 7. Resumen / indicadores
+GET {{base}}/api/muestras/resumen
+Authorization: Bearer {{token}}
+
+### 8. Estado de los servicios
+GET {{base}}/health

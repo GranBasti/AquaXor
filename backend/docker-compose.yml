@@ -1,0 +1,35 @@
+# docker compose up --build   ->   gateway en http://localhost:4000
+services:
+  auth:
+    build: .
+    command: node auth-service/server.js
+    environment: &env
+      JWT_SECRET: ${JWT_SECRET:-aquaxor-dev-secret-cambiar-en-produccion}
+      DB_DIR: /data
+    volumes: [auth-data:/data]
+  catalogo:
+    build: .
+    command: node catalogo-service/server.js
+    environment: *env
+    volumes: [catalogo-data:/data]
+  muestras:
+    build: .
+    command: node muestras-service/server.js
+    environment:
+      <<: *env
+      INSFORGE_URL: ${INSFORGE_URL:-}
+      INSFORGE_KEY: ${INSFORGE_KEY:-}
+    volumes: [muestras-data:/data]
+  gateway:
+    build: .
+    command: node gateway/server.js
+    environment:
+      AUTH_URL: http://auth:4001
+      CATALOGO_URL: http://catalogo:4002
+      MUESTRAS_URL: http://muestras:4003
+    ports: ["4000:4000"]
+    depends_on: [auth, catalogo, muestras]
+volumes:
+  auth-data:
+  catalogo-data:
+  muestras-data:

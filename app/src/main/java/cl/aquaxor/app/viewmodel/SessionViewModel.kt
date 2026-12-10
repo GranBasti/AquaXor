@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.aquaxor.app.data.MessageBus
 import cl.aquaxor.app.data.SessionManager
+import cl.aquaxor.app.data.network.AuthRemoto
 import cl.aquaxor.app.data.network.ConnectivityObserver
+import cl.aquaxor.app.data.network.ResultadoLoginRemoto
 import cl.aquaxor.app.data.repository.AquaRepository
 import cl.aquaxor.app.util.Rut
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +27,8 @@ class SessionViewModel(
     private val repo: AquaRepository,
     private val session: SessionManager,
     connectivity: ConnectivityObserver,
-    private val messages: MessageBus
+    private val messages: MessageBus,
+    private val auth: AuthRemoto = AuthRemoto(null)
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(LoginUiState())
@@ -59,11 +62,24 @@ class SessionViewModel(
         }
         viewModelScope.launch {
             _ui.update { it.copy(cargando = true, error = null) }
-            val usuario = repo.login(rut, estado.password)
+            // 1) Servidor (JWT). 2) Si no hay servicio o no hay red, modo sin conexión con Room.
+            var token: String? = null
+            val usuario = when (val remoto = auth.login(rut, estado.password)) {
+                is ResultadoLoginRemoto.Exito -> {
+                    token = remoto.token
+                    repo.registrarUsuarioRemoto(remoto.usuario, estado.password)
+                }
+                ResultadoLoginRemoto.Rechazado -> null
+                is ResultadoLoginRemoto.SinServicio -> {
+                    messages.enviar("Sin conexión con el servidor: se usa el acceso local")
+                    repo.login(rut, estado.password)
+                }
+                ResultadoLoginRemoto.NoConfigurado -> repo.login(rut, estado.password)
+            }
             if (usuario == null) {
                 _ui.update { it.copy(cargando = false, error = "Credenciales inválidas") }
             } else {
-                session.iniciar(usuario)
+                session.iniciar(usuario, token)
                 _ui.value = LoginUiState()
                 messages.enviar("Bienvenido, ${usuario.nombre}")
                 onExito()

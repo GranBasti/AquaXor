@@ -30,6 +30,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Backend InsForge (opcional). Vacío = la sincronización avisa que falta configurar.
+        // API Gateway de los microservicios (carpeta backend/). Vacío = solo local.
+        buildConfigField("String", "AQUAXOR_API_URL", "\"${propiedad("AQUAXOR_API_URL")}\"")
         buildConfigField("String", "INSFORGE_URL", "\"${propiedad("INSFORGE_URL")}\"")
         buildConfigField("String", "INSFORGE_KEY", "\"${propiedad("INSFORGE_KEY")}\"")
     }
@@ -136,7 +138,9 @@ dependencies {
     // ---- Pruebas de interfaz (Compose UI Test; el runner de AndroidX usa JUnit 4) ----
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    // Espresso 3.7.0+ es necesario en emuladores con Android 16 o superior (corrige InputManager.getInstance)
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

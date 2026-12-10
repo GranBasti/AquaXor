@@ -2,7 +2,12 @@ package cl.aquaxor.app.data.repository
 
 import androidx.room.withTransaction
 import cl.aquaxor.app.data.local.AquaDatabase
-import cl.aquaxor.app.data.network.PendientesStore
+import cl.aquaxor.app.data.network.CatalogoDto
+import cl.aquaxor.app.data.network.FusionMuestras
+import cl.aquaxor.app.data.network.MuestraDto
+import cl.aquaxor.app.data.network.SyncStore
+import cl.aquaxor.app.data.network.UsuarioDto
+import cl.aquaxor.app.data.network.aEstadoRevision
 import cl.aquaxor.app.model.Adjunto
 import cl.aquaxor.app.model.Centro
 import cl.aquaxor.app.model.ConteoEstado
@@ -23,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
  * Única fuente de datos de la app (Room / SQLite).
  * Los ViewModels nunca tocan los DAO directamente.
  */
-class AquaRepository(private val db: AquaDatabase) : PendientesStore {
+class AquaRepository(private val db: AquaDatabase) : SyncStore {
 
     private val usuarioDao = db.usuarioDao()
     private val catalogoDao = db.catalogoDao()
@@ -36,6 +41,23 @@ class AquaRepository(private val db: AquaDatabase) : PendientesStore {
         sembrarSiVacio()
         val usuario = usuarioDao.porRut(rut) ?: return null
         return if (usuario.passwordHash == Seguridad.hash(password)) usuario else null
+    }
+
+    /**
+     * Tras un login correcto en el servidor, deja el usuario también en Room
+     * (con su contraseña hasheada) para que pueda entrar sin internet la próxima vez.
+     */
+    suspend fun registrarUsuarioRemoto(dto: UsuarioDto, password: String): Usuario {
+        sembrarSiVacio()
+        val existente = usuarioDao.porRut(dto.rut)
+        val rol = Rol.entries.firstOrNull { it.name == dto.rol } ?: Rol.OPERADOR
+        val hash = Seguridad.hash(password)
+        return if (existente != null) {
+            existente.copy(nombre = dto.nombre, rol = rol, passwordHash = hash).also { usuarioDao.actualizar(it) }
+        } else {
+            val nuevo = Usuario(rut = dto.rut, nombre = dto.nombre, passwordHash = hash, rol = rol)
+            nuevo.copy(id = usuarioDao.insertar(nuevo))
+        }
     }
 
     // ---------------- Catálogos ----------------
@@ -106,6 +128,78 @@ class AquaRepository(private val db: AquaDatabase) : PendientesStore {
     suspend fun marcarSincronizadas(): Int = muestraDao.marcarSincronizadas()
     override suspend fun marcarSincronizadas(ids: List<Long>): Int = muestraDao.marcarSincronizadas(ids)
     override suspend fun pendientesDeSincronizar(): List<MuestraResumen> = muestraDao.pendientesDeSincronizar()
+
+    // ---------------- Sincronización con los microservicios ----------------
+    override suspend fun pendientesParaServidor(): List<MuestraResumen> = muestraDao.pendientesParaServidor()
+
+    override suspend fun olvidarRemoteIds(ids: List<Long>) = muestraDao.olvidarRemoteIds(ids)
+
+    override suspend fun asignarRemoteIds(pares: Map<Long, Long>) {
+        pares.forEach { (idLocal, idRemoto) -> muestraDao.asignarRemoteId(idLocal, idRemoto) }
+    }
+
+    override suspend fun incorporarCatalogo(catalogo: CatalogoDto) {
+        db.withTransaction {
+            catalogo.centros.forEach { c ->
+                val centroId = obtenerOCrearCentro(c.nombre)
+                c.trenes.forEach { t ->
+                    val trenId = obtenerOCrearTren(centroId, t.nombre)
+                    t.lineas.forEach { l -> obtenerOCrearLinea(trenId, l.nombre) }
+                }
+            }
+        }
+    }
+
+    private suspend fun obtenerOCrearCentro(nombre: String): Long =
+        catalogoDao.centroPorNombre(nombre)?.id ?: catalogoDao.insertarCentro(Centro(nombre = nombre))
+
+    private suspend fun obtenerOCrearTren(centroId: Long, nombre: String): Long =
+        catalogoDao.trenPorNombre(centroId, nombre)?.id ?: catalogoDao.insertarTren(Tren(centroId = centroId, nombre = nombre))
+
+    private suspend fun obtenerOCrearLinea(trenId: Long, nombre: String): Long =
+        catalogoDao.lineaPorNombre(trenId, nombre)?.id ?: catalogoDao.insertarLinea(Linea(trenId = trenId, nombre = nombre))
+
+    /**
+     * Fusiona lo recibido: muestras nuevas se insertan; las ya conocidas se actualizan
+     * solo si no tienen cambios locales pendientes (ver [FusionMuestras]).
+     */
+    override suspend fun incorporarDelServidor(remotas: List<MuestraDto>): Int = db.withTransaction {
+        var cambios = 0
+        for (r in remotas) {
+            val idRemoto = r.id ?: continue
+            val local = muestraDao.porRemoteId(idRemoto)
+            if (local != null) {
+                FusionMuestras.combinar(local, r)?.let {
+                    muestraDao.actualizar(it)
+                    cambios++
+                }
+            } else {
+                val centroId = obtenerOCrearCentro(r.centro)
+                val trenId = obtenerOCrearTren(centroId, r.tren)
+                val lineaId = obtenerOCrearLinea(trenId, r.linea)
+                val usuarioId = r.operadorRut?.let { usuarioDao.porRut(it)?.id }
+                    ?: usuarioDao.insertar(
+                        Usuario(
+                            rut = r.operadorRut ?: "sin-rut-$idRemoto",
+                            nombre = r.operador ?: "Operador remoto",
+                            passwordHash = Seguridad.hash(java.util.UUID.randomUUID().toString()),
+                            rol = Rol.OPERADOR,
+                            activo = false
+                        )
+                    )
+                muestraDao.insertar(
+                    Muestra(
+                        centroId = centroId, trenId = trenId, lineaId = lineaId, usuarioId = usuarioId,
+                        fechaHora = r.fechaHora, tramo = r.tramo, profundidadM = r.profundidadM, tallaMm = r.tallaMm,
+                        cantidadIndividuos = r.cantidadIndividuos, observaciones = r.observaciones,
+                        estado = r.estado.aEstadoRevision(), sincronizada = true, remoteId = idRemoto
+                    )
+                )
+                cambios++
+            }
+        }
+        cambios
+    }
 
     // ---------------- Indicadores ----------------
     fun totalMuestras(): Flow<Int> = muestraDao.totalMuestras()
